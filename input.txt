@@ -1,0 +1,236 @@
+https://api.mapbox.com/styles/v1/jonniwalker/cm9az3pgz002o01s41s59g5js.html?title=view&access_token=pk.eyJ1Ijoiam9ubml3YWxrZXIiLCJhIjoiY2loeG82cWplMDA4N3cxa3MzZXU2N2JpYSJ9.H6vPKI0UKLv733mSCXh2Lw&zoomwheel=true&fresh=true#12.81/-39.29041/174.05069/115.8/57
+
+## **Sources**
+
+1. mapbox-dem - Uses Mapbox terrain elevation data
+2. mapbox-satellite - Satellite imagery
+3. Custom raster tilesets:
+- jonniwalker.89lo9eaj
+- jonniwalker.bxqygl88
+- jonniwalker.b3oeqhif
+- jonniwalker.6tblivp2
+- jonniwalker.b1igi7kp
+1. composite - Mapbox Streets vector data
+
+## **Layers (in order)**
+
+1. mapbox-satellite - Base satellite layer
+2. background - Solid background color
+3. Several custom raster layers from jonniwalker's tileset IDs:
+- jonniwalker-89lo9eaj copy - Modified with contrast/saturation
+- jonniwalker-89lo9eaj - Set to red color with 41% opacity
+- mapbox-satellite (1) - Duplicate satellite layer
+- jonniwalker-bxqygl88
+- jonniwalker-b3oeqhif copy
+- jonniwalker-6tblivp2
+- jonniwalker-b3oeqhif
+1. waterway - Water features from Streets data
+2. jonniwalker-b1igi7kp - Custom raster layer
+3. natural-label - Labels for natural features
+
+## **Terrain Configuration**
+
+- Uses mapbox-dem source for 3D terrain
+- No specified exaggeration (default is 1.5x)
+
+## **Fog Effect**
+
+- Range: [0.5, 10]
+- Color: #010101 (nearly black)
+- High-color: #000000 (black)
+- Space-color: #000000 (black)
+
+## **Camera Settings**
+
+- Center: [174.0870318286931, -39.297652211930796]
+- Zoom: 13.21
+- Pitch: 115.8° (from URL hash)
+- Bearing: 57° (from URL hash)
+
+The map creates dramatic lighting on Mount Taranaki using a combination of satellite imagery, custom raster tilesets, 3D terrain, and black fog to create the vignette/spotlight effect.
+
+https://api.mapbox.com/styles/v1/jonniwalker/cm73c1jsw003u01r3b89be4ez.html?title=view&access_token=pk.eyJ1Ijoiam9ubml3YWxrZXIiLCJhIjoiY2loeG82cWplMDA4N3cxa3MzZXU2N2JpYSJ9.H6vPKI0UKLv733mSCXh2Lw&zoomwheel=true&fresh=true#10.87/38.5654/-109.2833/51.8/58
+
+Map Style Details: "Castle Valley"
+Basic Information
+Name: Castle Valley
+Owner: jonniwalker
+Style ID: cm73c1jsw003u01r3b89be4ez
+Terrain: Uses mapbox-dem source with 1.4x exaggeration
+Projection: Globe
+Sources
+Satellite Imagery:
+mapbox.satellite (opacity reduced to 12%)
+Custom Raster Sources:
+jonniwalker.7dvvfkl6 (main visible raster layer)
+jonniwalker.6wuusl6l (23% opacity with saturation adjustments)
+jonniwalker.cjethmvq (90% opacity with beige coloring)
+jonniwalker.2rljz605 (low opacity green tint)
+Vector Data:
+mapbox.mapbox-streets-v8 (base streets)
+Various custom vector sources:
+jonniwalker.6196v1hi
+jonniwalker.b9j1rdgt
+jonniwalker.cxynn6sk
+jonniwalker.aowix0ev
+jonniwalker.8xmtf0x8
+jonniwalker.cm74qd0k606pf1oteg9yx2omz-1batq
+mapbox.boundaries-adm1-v4 (administrative boundaries)
+mapbox-dem (terrain elevation data)
+Key Layers (in order from bottom to top)
+Background: White background (#ffffff)
+Base Raster: jonniwalker.7dvvfkl6 with slight saturation adjustment
+Water Features:
+Waterways styled as dark green lines (#324e34)
+Water bodies filled with dark green (#1b3b2a)
+Land Use:
+Residential/industrial areas: Purple (#a47bad) at 30% opacity
+Agricultural areas: Olive green (#5f683c) at 46% opacity
+Roads:
+Custom OSM streets with white lines and purple shadow effects
+Main roads (trunk, primary, secondary, tertiary) with white lines and purple shadows
+National Forest Boundaries:
+Manti-La Sal National Forest boundaries with multiple styling layers
+Subtle line effects with varying opacity and blur
+Streams and Water Features:
+Castle Valley streams styled as brown lines (#59400d)
+Administrative Boundaries:
+State boundaries (Utah/Colorado) with text labels
+County/regional boundaries as light dashed lines
+Place Labels:
+Cities and towns shown as white circles with purple stroke
+Place names in white text
+Mesa names in light yellow text
+Terrain Features:
+Peak markers with elevation labels
+Valley and plateau labels
+Mask Layer:
+Castle Valley mask to focus attention on the region
+Special Effects
+Fog: Dark gray fog (#2b2b2b) with horizon blending
+Shadows: Multiple layers use shadow effects with translate properties
+Typography: Uses Raleway font family in various weights (Regular, Medium Italic, Bold, SemiBold)
+Color Scheme
+Predominantly uses earth tones with:
+Dark greens for natural features
+White for roads and labels
+Purple accents for urban areas and road shadows
+Light yellow for mesa labels
+Dark background for areas outside focus
+This is a highly customized map style that combines satellite imagery, custom raster layers, and vector data to create a stylized topographic representation of the Castle Valley area. The style emphasizes terrain features with the 3D terrain exaggeration and uses careful typography and color choices to highlight different geographic elements.
+
+https://api.mapbox.com/styles/v1/jonniwalker/cm7k46onw007y01sbfnhkehrq.html?title=view&access_token=pk.eyJ1Ijoiam9ubml3YWxrZXIiLCJhIjoiY2loeG82cWplMDA4N3cxa3MzZXU2N2JpYSJ9.H6vPKI0UKLv733mSCXh2Lw&zoomwheel=true&fresh=true#12.51/48.59319/-121.76138/94.6/58
+
+## **Basic Information**
+
+- Name: Baker
+- Owner: jonniwalker
+- Style ID: cm7k46onw007y01sbfnhkehrq
+- Terrain: Uses mapbox-dem source with 1.2x exaggeration
+- Projection: Globe
+
+## **Sources**
+
+**Terrain Data:**
+
+- mapbox-dem (terrain elevation data with 1.2x exaggeration)
+- mapbox.mapbox-terrain-dem-v1 (512px tile size)
+- mapbox.terrain-rgb (used for hillshade effects)
+
+**Custom Raster Sources:**
+
+- jonniwalker.7da1sghr (66% opacity with contrast adjustment)
+- jonniwalker.dv8pst2o (minimal contrast/saturation adjustments)
+- jonniwalker.268x2edv (29% saturation increase)
+- jonniwalker.0hea2vds (25% opacity with contrast adjustment)
+- jonniwalker.98cmoaxq (28% opacity with 30% contrast)
+- jonniwalker.2eknb1fc (40% opacity with 69% contrast increase)
+- jonniwalker.3h8joii0 (low opacity desaturated layer)
+- Several other custom raster layers set to hidden visibility
+
+**Satellite Imagery:**
+
+- mapbox.satellite (set to hidden by default)
+
+**Vector Data:**
+
+- mapbox.mapbox-streets-v8 (base streets data)
+- composite sources with jonniwalker.33es41wz
+- Baker_Map_Mask-00f7v1 (custom mask layer)
+
+## **Key Layers (in order from bottom to top)**
+
+**Background:**
+
+- Dark background with fog effect (#171717)
+
+**Base Raster Layers:**
+
+- Multiple overlapping raster layers with varied opacity and contrast settings
+- Complex layering of jonniwalker's custom raster sources
+
+**Water Features:**
+
+- Water bodies filled with blue-gray (#0f516b) at 72% opacity
+- Multiple styling layers for water including:
+    - White outline with 25% opacity
+    - Light blue overlay (#aac5cb) at 18% opacity
+    - Several hidden water styling layers
+- Waterways styled as blue-gray lines (#437489)
+
+**Land Use:**
+
+- Agricultural areas: Tan/beige (#c4b58c) at 94% opacity
+- Residential areas: Light gray (#d1c7b8) at 22% opacity
+- Glacier areas: Light blue (#105a84) at very low opacity (4%)
+
+**Roads:**
+
+- White roads (#e8e7e3) with shadow effects
+- Multiple styling layers for roads including:
+    - Primary shadow effect with 2px offset, 2px blur at 26% opacity
+    - Secondary shadow effect with 1px offset, 2px blur
+
+**Terrain Features:**
+
+- Hillshade with shadow color rgba(0, 0, 0, 0.33) and 0.19 exaggeration
+- Hidden blue highlight hillshade (rgba(31, 139, 234, 0.87))
+
+**Labels:**
+
+- Mount Baker featured prominently with custom text field describing it as "also known as Koma Kulshan or simply Kulshan, is a 10,781 ft (3,286 m) active glacier-covered andesitic stratovolcano..."
+- Mountain peaks with white text (Mount Shuksan, Hagan Mountain) - currently hidden
+- Place labels in white text with black halos - currently hidden
+- Natural feature labels - currently hidden
+- Baker Lake label with large white text - currently hidden
+
+**Mask Layer:**
+
+- Custom "Baker_Map_Mask-00f7v1" layer with dark fill (#171717)
+
+## **Special Effects**
+
+- Fog: Dark gray fog (#171717) with horizon blending and 0.5-4 range
+- Multiple shadow effects on water and roads using translate properties
+- Terrain exaggeration at 1.2x
+- Hillshade with custom shadow colors
+
+## **Typography**
+
+- Uses Raleway font family in various weights:
+    - Raleway Bold
+    - Raleway Medium
+    - Raleway Italic
+    - Arial Unicode MS Regular as fallback
+
+## **Color Scheme**
+
+- Dark background (#171717) for fog and mask
+- Earth tones and blue-grays for natural features:
+    - Water features: Blue-grays (#0f516b, #437489)
+    - Agricultural land: Tan/beige (#c4b58c)
+    - Residential areas: Light gray (#d1c7b8)
+- White text and roads for contrast
+- Subtle light blue accents for glaciers
+
+The map focuses on Mount Baker (Koma Kulshan) with dramatic terrain visualization, employing multiple raster layers with careful opacity and contrast adjustments to create depth. The globe projection and terrain exaggeration create a 3D-like effect, while the dark fog creates atmosphere. The styling emphasizes natural features, particularly the mountain and surrounding landscape, with detailed descriptions of Mount Baker included directly on the map.

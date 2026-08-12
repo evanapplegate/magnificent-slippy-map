@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mapbox fog/lighting looks in MapLibre GL JS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/clouds-overlay.js"></script>
+<link href="vendor/maplibre-gl.css" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; }
+  body { font-family: Optima, Candara, 'Segoe UI', sans-serif; }
+  #map { position: absolute; inset: 0; }
+
+  #panel {
+    position: absolute; top: 12px; left: 12px; z-index: 10;
+    background: #FEFAF6; border-radius: 8px; padding: 14px 16px;
+    width: 280px; box-shadow: 0 2px 14px rgba(0,0,0,.5);
+    max-height: calc(100vh - 80px); overflow-y: auto;
+  }
+  #panel h1 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  #panel h2 { font-size: 12px; margin: 12px 0 4px; font-weight: 600; opacity: .7; }
+  #panel label { display: block; font-size: 12px; margin: 8px 0 2px; }
+  #panel .val { float: right; opacity: .6; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 12px;
+    background: transparent; margin: 0;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 3px; background: #e2d5c3; border-radius: 2px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 8px; height: 8px; border-radius: 50%;
+    background: #cc7722; margin-top: -2.5px; cursor: pointer;
+  }
+  input[type=range]::-moz-range-track { height: 3px; background: #e2d5c3; border-radius: 2px; }
+  input[type=range]::-moz-range-thumb {
+    width: 8px; height: 8px; border: none; border-radius: 50%; background: #cc7722; cursor: pointer;
+  }
+  input[type=checkbox] { accent-color: #cc7722; }
+  #groups { display: flex; flex-direction: column; gap: 3px; }
+  .grp { display: grid; grid-template-columns: 104px 64px 1fr; gap: 6px; align-items: center; }
+  .grp label { display: flex; gap: 4px; align-items: center; margin: 0 !important; cursor: pointer; font-size: 11px !important; }
+  #skycolors { display: flex; gap: 10px; margin-top: 10px; }
+  #skycolors label { display: flex; flex-direction: column; gap: 2px; font-size: 10px; margin: 0; opacity: .8; }
+  #skycolors input[type=color] { width: 34px; height: 18px; padding: 0; border: 1px solid #d8c9b8; border-radius: 4px; background: none; cursor: pointer; }
+  .grp select {
+    font-family: inherit; font-size: 10px; padding: 1px 0; border: 1px solid #d8c9b8;
+    border-radius: 4px; background: #fff; color: #333; width: 100%;
+  }
+  #presets { display: flex; gap: 6px; margin-top: 12px; }
+  #presets button {
+    flex: 1; font-family: inherit; font-size: 12px; padding: 5px 4px;
+    border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer;
+  }
+  #presets button:hover { background: #f0e9e2; }
+
+  #console {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
+    background: #FEFAF6; border-top: 1px solid #d8d0c8;
+    max-height: 40vh; display: flex; flex-direction: column;
+  }
+  #console.collapsed #console-body { display: none; }
+  #console-header {
+    padding: 6px 12px; font-size: 12px; cursor: pointer; user-select: none;
+    display: flex; justify-content: space-between;
+  }
+  #console-body {
+    overflow-y: auto; font: 11px/1.5 'SF Mono', Menlo, monospace;
+    padding: 0 12px 8px; white-space: pre-wrap;
+  }
+  #console-body .err { color: #b00020; }
+  #console-body .warn { color: #8a6d00; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="panel">
+  <h1>MapLibre fog / lighting lab</h1>
+  <label>fog-ground-blend <span class="val" id="v-fgb">0.8</span></label>
+  <input type="range" id="fgb" min="0" max="1" step="0.01" value="0.8">
+  <label>horizon-fog-blend <span class="val" id="v-hfb">0.88</span></label>
+  <input type="range" id="hfb" min="0" max="1" step="0.01" value="0.88">
+  <label>terrain exaggeration <span class="val" id="v-exag">0.9</span></label>
+  <input type="range" id="exag" min="0" max="3" step="0.1" value="0.9">
+  <label>hillshade shadow opacity <span class="val" id="v-hs">1</span></label>
+  <input type="range" id="hs" min="0" max="1" step="0.01" value="1">
+  <label title="unclamps map center from ground elevation — kills the camera snap when releasing a pan over steep terrain"><input type="checkbox" id="no-snap" checked style="vertical-align:middle"> no pan-release snap</label>
+
+  <h2>light — terrain</h2>
+  <label>azimuth° <span class="val" id="v-laz">113</span></label>
+  <input type="range" id="laz" min="0" max="360" step="1" value="113">
+  <label>elevation° <span class="val" id="v-lel">13</span></label>
+  <input type="range" id="lel" min="3" max="90" step="1" value="13">
+  <label>brightness <span class="val" id="v-lbr">1</span></label>
+  <input type="range" id="lbr" min="0" max="5" step="0.01" value="1">
+  <label title="igor hillshade + cut specular-ish highlights — diffuse matte look instead of plasticky sheen"><input type="checkbox" id="matte" checked style="vertical-align:middle"> matte</label>
+
+  <div id="skycolors">
+    <label>fog<input type="color" id="c-fog" value="#020402"></label>
+    <label>horizon<input type="color" id="c-hor" value="#030503"></label>
+    <label>sky<input type="color" id="c-sky" value="#000000"></label>
+    <label>tint<input type="color" id="c-tint" value="#5711c0"></label>
+  </div>
+  <h2>clouds <label style="display:inline;font-weight:400"><input type="checkbox" id="cl-on" checked> on</label>
+      <select id="cl-q" style="font-size:10px;float:right"><option>low</option><option>medium</option><option selected>high</option></select></h2>
+  <div id="cloudctl">
+    <label>coverage <span class="val" id="v-cl-cov">0.27</span></label>
+    <input type="range" id="cl-cov" min="0" max="1" step="0.01" value="0.27">
+    <label>altitude m <span class="val" id="v-cl-alt">1050</span></label>
+    <input type="range" id="cl-alt" min="200" max="8000" step="50" value="1050">
+    <label>thickness m <span class="val" id="v-cl-hgt">600</span></label>
+    <input type="range" id="cl-hgt" min="100" max="3000" step="25" value="600">
+    <label>density <span class="val" id="v-cl-den">0.02</span></label>
+    <input type="range" id="cl-den" min="0.02" max="1" step="0.01" value="0.02">
+    <label>high cirrus <input type="checkbox" id="cl-cir-on" checked style="vertical-align:middle"> <span class="val" id="v-cl-cir">0.05</span></label>
+    <input type="range" id="cl-cir" min="0" max="0.5" step="0.01" value="0.05">
+    <label>wind speed <span class="val" id="v-cl-wsp">60</span></label>
+    <input type="range" id="cl-wsp" min="0" max="150" step="0.5" value="60">
+    <label>wind direction° <span class="val" id="v-cl-wdr">90</span></label>
+    <input type="range" id="cl-wdr" min="0" max="360" step="5" value="90">
+    <label>render scale <span class="val" id="v-cl-res">0.75</span></label>
+    <input type="range" id="cl-res" min="0.25" max="1" step="0.05" value="0.75">
+    <label>view distance km <span class="val" id="v-cl-dst">50</span></label>
+    <input type="range" id="cl-dst" min="10" max="300" step="5" value="50">
+    <label style="font-weight:600;margin-top:6px">cloud light (independent of terrain)</label>
+    <label>sun azimuth° <span class="val" id="v-cl-saz">61</span></label>
+    <input type="range" id="cl-saz" min="0" max="360" step="1" value="61">
+    <label>sun elevation° <span class="val" id="v-cl-sel">18</span></label>
+    <input type="range" id="cl-sel" min="1" max="90" step="1" value="18">
+    <label>brightness <span class="val" id="v-cl-bri">1.5</span></label>
+    <input type="range" id="cl-bri" min="0.1" max="5" step="0.01" value="1.5">
+    <label>saturation <span class="val" id="v-cl-sat">0.63</span></label>
+    <input type="range" id="cl-sat" min="0" max="1.5" step="0.01" value="0.63">
+    <label>tint (white = none)<input type="color" id="cl-tint" value="#ffffff" style="display:block"></label>
+  </div>
+
+  <h2>layer groups — on/off · blend · opacity</h2>
+  <div id="groups"></div>
+
+  <div id="presets">
+    <button data-p="taranaki">Taranaki</button>
+    <button data-p="baker">Baker</button>
+    <button data-p="sixrivers">Six Rivers</button>
+    <button id="export-vals">export values</button>
+    <button id="load-vals-btn">load values</button>
+    <input type="file" id="load-vals" accept=".json,application/json" style="display:none">
+  </div>
+</div>
+
+<div id="console" class="collapsed">
+  <div id="console-header"><span>▸ console</span><span id="console-count">0</span></div>
+  <div id="console-body"></div>
+</div>
+
+<script>
+// ---------- verbose console ----------
+const cEl = document.getElementById('console');
+const cBody = document.getElementById('console-body');
+const cCount = document.getElementById('console-count');
+const cHead = document.getElementById('console-header');
+let nLogs = 0;
+function clog(msg, cls) {
+  nLogs++; cCount.textContent = nLogs;
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = `${new Date().toISOString().slice(11,23)}  ${msg}`;
+  cBody.appendChild(d);
+  cBody.scrollTop = cBody.scrollHeight;
+}
+cHead.addEventListener('click', () => {
+  cEl.classList.toggle('collapsed');
+  cHead.firstChild.textContent = cEl.classList.contains('collapsed') ? '▸ console' : '▾ console';
+});
+window.addEventListener('error', e => clog(`JS error: ${e.message}`, 'err'));
+clog('boot: maplibre-gl ' + maplibregl.getVersion());
+
+// ---------- more tiles at once ----------
+// default parallel image (tile) fetches is 16; workers default ~half the cores
+if (maplibregl.setMaxParallelImageRequests) { maplibregl.setMaxParallelImageRequests(128); clog('cfg: maxParallelImageRequests=128'); }
+if (maplibregl.setWorkerCount) { const n = Math.max(2, (navigator.hardwareConcurrency || 4) - 2); maplibregl.setWorkerCount(n); clog('cfg: workerCount=' + n); }
+
+// ---------- geometry helper: circular mask (world poly with hole + feather ring) ----------
+function circleCoords(center, radKm, n = 96) {
+  const out = [], latR = radKm / 110.574, lonR = radKm / (111.32 * Math.cos(center[1] * Math.PI / 180));
+  for (let i = 0; i <= n; i++) {
+    const t = 2 * Math.PI * i / n;
+    out.push([center[0] + lonR * Math.cos(t), center[1] + latR * Math.sin(t)]);
+  }
+  return out;
+}
+const WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
+function maskGeojson(center, radKm) {
+  const inner = circleCoords(center, radKm), outer = circleCoords(center, radKm * 1.35);
+  return { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { band: 'dark' },    geometry: { type: 'Polygon', coordinates: [WORLD, outer] } },
+    { type: 'Feature', properties: { band: 'feather' }, geometry: { type: 'Polygon', coordinates: [outer, inner] } }
+  ]};
+}
+
+// ---------- style ----------
+// Keyless sources: Esri World Imagery (satellite), Mapterhorn (DEM), OpenFreeMap (OSM vectors + glyphs).
+// MapLibre wants SEPARATE raster-dem sources for terrain vs hillshade.
+const style = {
+  version: 8,
+  transition: { duration: 0, delay: 0 },
+  projection: { type: 'globe' },
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    sat: {
+      type: 'raster', tileSize: 256, maxzoom: 19,
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      attribution: 'Esri World Imagery'
+    },
+    dem: { type: 'raster-dem', url: 'https://tiles.mapterhorn.com/tilejson.json' },
+    demHillshade: { type: 'raster-dem', url: 'https://tiles.mapterhorn.com/tilejson.json' },
+    omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: 'OpenFreeMap © OpenMapTiles © OpenStreetMap' },
+    mask: { type: 'geojson', data: maskGeojson([-123.6119, 41.8352], 16) },
+    // ---- homemade "custom raster tilesets" (gdaldem pipeline, see build_textures.sh) ----
+    ...Object.fromEntries(['shade', 'light', 'slope', 'rough', 'hypso', 'aspect'].map(t =>
+      ['tex-' + t, { type: 'raster', tileSize: 256, minzoom: 7, maxzoom: 13,
+                     tiles: [location.origin + '/tiles/tex-' + t + '/{z}/{x}/{y}.png'] }])),
+    contours: { type: 'vector', minzoom: 7, maxzoom: 13,
+                tiles: [location.origin + '/tiles/contours/{z}/{x}/{y}.pbf'] },
+    featured: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+    world: { type: 'geojson', data: { type: 'Feature', properties: {},
+             geometry: { type: 'Polygon', coordinates: [WORLD] } } },
+    // Six Rivers NF / Preston Peak: 3DEP 10m DEM + NLCD terrain-toolbox products
+    ...Object.fromEntries(['shade', 'light', 'slope', 'rough', 'edge', 'texture', 'hypso', 'aspect', 'nlcd', 'canopy'].map(t =>
+      ['sr-' + t, { type: 'raster', tileSize: 256, minzoom: 8, maxzoom: 14,
+                    tiles: [location.origin + '/tiles/sr-' + t + '/{z}/{x}/{y}.png'] }])),
+    'sr-contours': { type: 'vector', minzoom: 8, maxzoom: 14,
+                     tiles: [location.origin + '/tiles/sr-contours/{z}/{x}/{y}.pbf'] }
+  },
+  layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#020402' } },
+
+    // ---- raster stack (the mapbox "lighting" trick: stacked tweaked duplicates) ----
+    { id: 'sat-base', type: 'raster', source: 'sat',
+      paint: { 'raster-saturation': -0.35, 'raster-contrast': 0.1 } },
+    // darkened dup ≈ multiply blend → deep shadows
+    { id: 'sat-dark', type: 'raster', source: 'sat',
+      paint: { 'raster-opacity': 0.55, 'raster-contrast': 0.45,
+               'raster-brightness-max': 0.65, 'raster-saturation': -0.6 } },
+    // color-tint dup ≈ their "raster set to red @41%" (no raster-color in maplibre;
+    // hue-rotate + saturation + contrast gets close)
+    { id: 'sat-tint', type: 'raster', source: 'sat',
+      layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.3, 'raster-hue-rotate': 144,
+               'raster-saturation': 0.5, 'raster-contrast': 0.2 } },
+
+    // flat color wash, color-picker driven — pairs with the hue-rotated dup
+    { id: 'tint-fill', type: 'fill', source: 'world', layout: { visibility: 'none' },
+      paint: { 'fill-color': '#5711c0', 'fill-opacity': 0.15 } },
+
+    // ---- gdaldem texture stack (≙ jonniwalker's custom raster tilesets) ----
+    { id: 'tex-hypso', type: 'raster', source: 'tex-hypso', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.35 } },
+    { id: 'tex-aspect', type: 'raster', source: 'tex-aspect', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.8 } },
+    { id: 'tex-slope', type: 'raster', source: 'tex-slope', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.45 } },
+    { id: 'tex-rough', type: 'raster', source: 'tex-rough', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.25 } },
+
+    // ---- Six Rivers stack (10m 3DEP + NLCD; QGIS-terrain-toolbox products) ----
+    { id: 'sr-nlcd', type: 'raster', source: 'sr-nlcd', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.25 } },
+    { id: 'sr-canopy', type: 'raster', source: 'sr-canopy', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.55 } },
+    { id: 'sr-hypso', type: 'raster', source: 'sr-hypso', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.3 } },
+    { id: 'sr-aspect', type: 'raster', source: 'sr-aspect', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.7 } },
+    { id: 'sr-texture', type: 'raster', source: 'sr-texture', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.45 } },
+    { id: 'sr-slope', type: 'raster', source: 'sr-slope', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.35 } },
+    { id: 'sr-rough', type: 'raster', source: 'sr-rough', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.2 } },
+
+    // ---- hillshades (main black-shadow light + optional colored accent) ----
+    { id: 'hills', type: 'hillshade', source: 'demHillshade',
+      paint: { 'hillshade-illumination-direction': 335, 'hillshade-exaggeration': 0.5,
+               'hillshade-shadow-color': 'rgba(0,0,0,0.6)',
+               'hillshade-highlight-color': 'rgba(255,246,230,0.25)',
+               'hillshade-accent-color': 'rgba(0,0,0,0.3)' } },
+    // ≈ Baker's hidden blue-highlight hillshade rgba(31,139,234,…)
+    { id: 'hills-accent', type: 'hillshade', source: 'demHillshade',
+      layout: { visibility: 'none' },
+      paint: { 'hillshade-illumination-direction': 180, 'hillshade-exaggeration': 0.3,
+               'hillshade-shadow-color': 'rgba(0,0,0,0)',
+               'hillshade-highlight-color': 'rgba(31,139,234,0.25)',
+               'hillshade-accent-color': 'rgba(0,0,0,0)' } },
+
+    // igor shadows + multidirectional white highlights ON TOP of hillshade = layered light
+    { id: 'tex-shade', type: 'raster', source: 'tex-shade', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.45 } },
+    { id: 'tex-light', type: 'raster', source: 'tex-light', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.5 } },
+
+    // Six Rivers lighting pass: igor shadows, multidirectional highlights, TPI edge lines
+    { id: 'sr-shade', type: 'raster', source: 'sr-shade', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.5 } },
+    { id: 'sr-light', type: 'raster', source: 'sr-light', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.45 } },
+    { id: 'sr-edge', type: 'raster', source: 'sr-edge', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.28 } },
+
+    // ---- landuse / landcover ----
+    { id: 'landcover-wood', type: 'fill', source: 'omt', 'source-layer': 'landcover',
+      filter: ['in', ['get', 'class'], ['literal', ['wood', 'wetland']]], layout: { visibility: 'none' },
+      paint: { 'fill-color': '#24391f', 'fill-opacity': 0.35 } },
+    { id: 'landcover-glacier', type: 'fill', source: 'omt', 'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'ice'], layout: { visibility: 'none' },
+      paint: { 'fill-color': '#105a84', 'fill-opacity': 0.08 } },
+    { id: 'landcover-agri', type: 'fill', source: 'omt', 'source-layer': 'landcover',
+      filter: ['in', ['get', 'class'], ['literal', ['farmland', 'grass']]], layout: { visibility: 'none' },
+      paint: { 'fill-color': '#5f683c', 'fill-opacity': 0.46 } },
+    { id: 'landuse-resi', type: 'fill', source: 'omt', 'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood', 'industrial']]],
+      layout: { visibility: 'none' },
+      paint: { 'fill-color': '#a47bad', 'fill-opacity': 0.3 } },
+
+    // ---- water (fill + white outline + glow overlay, per Baker) ----
+    { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water',
+      paint: { 'fill-color': '#0f516b', 'fill-opacity': 0.72 } },
+    { id: 'water-outline', type: 'line', source: 'omt', 'source-layer': 'water',
+      paint: { 'line-color': 'rgba(255,255,255,0.25)', 'line-width': 1 } },
+    { id: 'water-glow', type: 'fill', source: 'omt', 'source-layer': 'water',
+      paint: { 'fill-color': '#aac5cb', 'fill-opacity': 0.18 } },
+    { id: 'waterway', type: 'line', source: 'omt', 'source-layer': 'waterway',
+      filter: ['!=', ['get', 'class'], 'stream'],
+      paint: { 'line-color': '#437489',
+               'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 14, 2, 18, 6] } },
+    // Castle Valley: "streams styled as brown lines (#59400d)" — separate from rivers
+    { id: 'stream', type: 'line', source: 'omt', 'source-layer': 'waterway',
+      filter: ['==', ['get', 'class'], 'stream'],
+      paint: { 'line-color': '#59400d',
+               'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.4, 14, 1.4, 18, 4] } },
+
+    // ---- roads: purple/black shadow dup UNDER white line (their translate trick) ----
+    { id: 'road-shadow', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#6b4a8a', 'line-opacity': 0.4, 'line-blur': 2,
+               'line-translate': [1, 1.5], 'line-translate-anchor': 'viewport',
+               'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1, 14, 3.5, 18, 9] } },
+    { id: 'road-shadow2', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#000000', 'line-opacity': 0.3, 'line-blur': 2,
+               'line-translate': [0.5, 1], 'line-translate-anchor': 'viewport',
+               'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 14, 2.5, 18, 7] } },
+    { id: 'road', type: 'line', source: 'omt', 'source-layer': 'transportation',
+      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#e8e7e3',
+               'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.5, 14, 2, 18, 6] } },
+
+    // ---- boundaries (state dashed, county fainter) ----
+    { id: 'boundary-state', type: 'line', source: 'omt', 'source-layer': 'boundary',
+      filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#cfcfcf', 'line-opacity': 0.5, 'line-dasharray': [3, 2], 'line-width': 1 } },
+    { id: 'boundary-county', type: 'line', source: 'omt', 'source-layer': 'boundary',
+      filter: ['all', ['==', ['get', 'admin_level'], 6], ['!=', ['get', 'maritime'], 1]],
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#cfcfcf', 'line-opacity': 0.25, 'line-dasharray': [1, 2], 'line-width': 0.8 } },
+
+    // ---- contours from gdal_contour (100 m; index every 500 m + labels) ----
+    { id: 'contour', type: 'line', source: 'contours', 'source-layer': 'contours', layout: { visibility: 'none' },
+      filter: ['!=', ['%', ['get', 'ele'], 500], 0],
+      paint: { 'line-color': '#d8cfa8', 'line-opacity': 0.25, 'line-width': 0.6 } },
+    { id: 'contour-index', type: 'line', source: 'contours', 'source-layer': 'contours', layout: { visibility: 'none' },
+      filter: ['==', ['%', ['get', 'ele'], 500], 0],
+      paint: { 'line-color': '#d8cfa8', 'line-opacity': 0.5, 'line-width': 1.2 } },
+    { id: 'contour-label', type: 'symbol', source: 'contours', 'source-layer': 'contours',
+      filter: ['==', ['%', ['get', 'ele'], 500], 0],
+      layout: { visibility: 'none', 'symbol-placement': 'line',
+                'text-field': ['concat', ['get', 'ele'], ' m'],
+                'text-font': ['Noto Sans Regular'], 'text-size': 10 },
+      paint: { 'text-color': '#d8cfa8', 'text-halo-color': 'rgba(0,0,0,0.7)', 'text-halo-width': 1 } },
+
+    { id: 'park-fill', type: 'fill', source: 'omt', 'source-layer': 'park',
+      layout: { visibility: 'none' },
+      paint: { 'fill-color': '#7fae7a', 'fill-opacity': 0.04 } },
+    { id: 'park-glow', type: 'line', source: 'omt', 'source-layer': 'park',
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#7fae7a', 'line-opacity': 0.35, 'line-width': 3.5, 'line-blur': 3 } },
+    { id: 'park-line', type: 'line', source: 'omt', 'source-layer': 'park',
+      layout: { visibility: 'none' },
+      paint: { 'line-color': '#7fae7a', 'line-opacity': 0.6, 'line-width': 1.2, 'line-dasharray': [2, 2] } },
+
+    { id: 'sr-contour', type: 'line', source: 'sr-contours', 'source-layer': 'contours',
+      filter: ['!=', ['%', ['get', 'ele'], 200], 0], layout: { visibility: 'none' },
+      paint: { 'line-color': '#cfd8b8', 'line-opacity': 0.2, 'line-width': 0.5 } },
+    { id: 'sr-contour-index', type: 'line', source: 'sr-contours', 'source-layer': 'contours',
+      filter: ['==', ['%', ['get', 'ele'], 200], 0], layout: { visibility: 'none' },
+      paint: { 'line-color': '#cfd8b8', 'line-opacity': 0.45, 'line-width': 1.1 } },
+    { id: 'sr-contour-label', type: 'symbol', source: 'sr-contours', 'source-layer': 'contours',
+      filter: ['==', ['%', ['get', 'ele'], 200], 0],
+      layout: { visibility: 'none', 'symbol-placement': 'line',
+                'text-field': ['concat', ['get', 'ele'], ' m'],
+                'text-font': ['Noto Sans Regular'], 'text-size': 10 },
+      paint: { 'text-color': '#cfd8b8', 'text-halo-color': 'rgba(0,0,0,0.7)', 'text-halo-width': 1 } },
+
+    // sun-elevation scene dimmer — darkens EVERYTHING under labels as the sun drops
+    { id: 'sun-dim', type: 'fill', source: 'world',
+      paint: { 'fill-color': '#000308', 'fill-opacity': 0.08 } },
+
+    // ---- mask vignette (their "Map Mask" layers: world poly w/ hole + feather ring) ----
+    { id: 'mask-feather', type: 'fill', source: 'mask',
+      filter: ['==', ['get', 'band'], 'feather'], layout: { visibility: 'none' },
+      paint: { 'fill-color': '#171717', 'fill-opacity': 0.45 } },
+    { id: 'mask-dark', type: 'fill', source: 'mask',
+      filter: ['==', ['get', 'band'], 'dark'], layout: { visibility: 'none' },
+      paint: { 'fill-color': '#171717', 'fill-opacity': 0.92 } },
+
+    // ---- labels (white circles w/ purple stroke + names, per Castle Valley) ----
+    { id: 'place-circle', type: 'circle', source: 'omt', 'source-layer': 'place',
+      filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]],
+      paint: { 'circle-radius': 3, 'circle-color': '#ffffff',
+               'circle-stroke-color': '#a47bad', 'circle-stroke-width': 1.5 } },
+    { id: 'place-label', type: 'symbol', source: 'omt', 'source-layer': 'place',
+      filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]],
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'],
+                'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top' },
+      paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.8)', 'text-halo-width': 1.2 } },
+    { id: 'state-label', type: 'symbol', source: 'omt', 'source-layer': 'place',
+      filter: ['==', ['get', 'class'], 'state'],
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'],
+                'text-size': 14, 'text-letter-spacing': 0.25, 'text-transform': 'uppercase' },
+      paint: { 'text-color': 'rgba(255,255,255,0.85)', 'text-halo-color': 'rgba(0,0,0,0.7)', 'text-halo-width': 1.2 } },
+    { id: 'water-label', type: 'symbol', source: 'omt', 'source-layer': 'water_name',
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Italic'], 'text-size': 16 },
+      paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.7)', 'text-halo-width': 1.2 } },
+    // Baker: featured Mount Baker description text
+    { id: 'featured-label', type: 'symbol', source: 'featured',
+      layout: { 'text-field': ['get', 'text'], 'text-font': ['Noto Sans Bold'],
+                'text-size': 13, 'text-max-width': 22 },
+      paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.4 } },
+    { id: 'peak-label', type: 'symbol', source: 'omt', 'source-layer': 'mountain_peak',
+      filter: ['has', 'name'],
+      layout: { 'text-field': ['case', ['has', 'ele'],
+                  ['concat', ['get', 'name'], '\n', ['get', 'ele'], ' m'], ['get', 'name']],
+                'text-font': ['Noto Sans Italic'], 'text-size': 11, 'text-max-width': 8 },
+      paint: { 'text-color': '#f4ecc2', 'text-halo-color': 'rgba(0,0,0,0.8)', 'text-halo-width': 1.2 } }
+  ],
+  terrain: { source: 'dem', exaggeration: 1.3 },
+  // ≙ mapbox fog{color,high-color,space-color}: near-black everything = spotlight/vignette
+  sky: {
+    'sky-color': '#000000',
+    'horizon-color': '#030503',
+    'fog-color': '#020402',
+    'sky-horizon-blend': 1.0,
+    'horizon-fog-blend': 0.88,
+    'fog-ground-blend': 0.8,
+    'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 6, 1, 8, 0.4, 10, 0]
+  }
+};
+
+const HAD_HASH = !!location.hash;  // before Map() — maplibre's hash:true writes one on first render
+const map = window.map = new maplibregl.Map({
+  container: 'map',
+  style,
+  center: [-123.6119, 41.8352],   // Preston Peak, Six Rivers NF
+  zoom: 12.2,
+  pitch: 74,
+  bearing: 25,
+  maxPitch: 105,                  // mapbox caps at 85; maplibre allows up to 180
+  hash: true,
+  // more tiles at once: bigger per-source tile cache, keep fetching while zooming
+  maxTileCacheSize: 4096,
+  maxTileCacheZoomLevels: 10,
+  cancelPendingTileRequestsWhileZooming: false
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
+map.addControl(new maplibregl.GlobeControl());
+clog('cfg: maxTileCacheSize=4096, cacheZoomLevels=10, keep-fetching-while-zooming');
+
+// ---------- verbose event logging ----------
+['load','styledata','terrain','idle','moveend','zoomend','pitchend','rotate']
+  .forEach(ev => map.on(ev, () => clog(`event: ${ev}` + (ev==='moveend'||ev==='zoomend'||ev==='pitchend'
+    ? ` (z=${map.getZoom().toFixed(2)} pitch=${map.getPitch().toFixed(1)} brg=${map.getBearing().toFixed(1)})` : ''))));
+map.on('sourcedata', e => { if (e.isSourceLoaded) clog(`source loaded: ${e.sourceId}`); });
+map.on('error', e => { const m = String(e.error && e.error.message || e.error);
+  clog(`map error: ${m}`, /404|Not Found/i.test(m) ? 'warn' : 'err'); });  // texture tiles are sparse; 404 outside regions is expected
+map.on('load', () => clog('map fully loaded — terrain+sky+vectors active'));
+
+// ---------- layer groups ----------
+const GROUPS = {
+  sat:        ['sat-base', 'sat-dark'],
+  texture:    ['tex-hypso', 'tex-aspect', 'tex-slope', 'tex-rough', 'tex-shade', 'tex-light'],
+  sixrivers:  ['sr-nlcd', 'sr-canopy', 'sr-hypso', 'sr-aspect', 'sr-texture', 'sr-slope', 'sr-rough',
+               'sr-shade', 'sr-light', 'sr-edge'],
+  contours:   ['contour', 'contour-index', 'contour-label', 'sr-contour', 'sr-contour-index', 'sr-contour-label'],
+  tint:       ['sat-tint', 'tint-fill'],
+  hills2:     ['hills-accent'],
+  water:      ['water', 'water-outline', 'water-glow'],
+  waterways:  ['waterway', 'stream'],
+  landuse:    ['landcover-wood', 'landcover-glacier', 'landcover-agri', 'landuse-resi'],
+  roads:      ['road-shadow', 'road-shadow2', 'road'],
+  boundaries: ['boundary-state', 'boundary-county', 'state-label'],
+  parks:      ['park-fill', 'park-glow', 'park-line'],
+  labels:     ['place-circle', 'place-label', 'peak-label', 'water-label', 'featured-label'],
+  mask:       ['mask-feather', 'mask-dark']
+};
+const $ = id => document.getElementById(id);
+const GROUP_LABELS = { sat: 'satellite', texture: 'gdal textures', sixrivers: 'dem+nlcd bake',
+  contours: 'contours', tint: 'tint wash', hills2: 'accent hillshade', water: 'water',
+  waterways: 'waterways', landuse: 'landcover', roads: 'roads', boundaries: 'boundaries',
+  parks: 'forest bounds', labels: 'labels', mask: 'mask vignette' };
+const GROUP_TIPS = {
+  sixrivers: 'baked 3DEP DEM + NLCD landcover/canopy tiles — only cover the 20x20mi Preston Peak patch',
+  texture: 'baked gdaldem tiles — only cover Taranaki / Castle Valley / Baker patches',
+  tint: 'hue-rotated satellite dup + flat color wash (tint picker above)',
+  landuse: 'OSM landcover: forest/wetland, glacier, farmland/grass, residential' };
+const DEFAULT_ON = new Set(['sat', 'texture', 'water', 'waterways', 'labels']);
+
+// build group rows: [checkbox+name][blend select][opacity slider]
+$('groups').innerHTML = Object.keys(GROUPS).map(g => `
+  <div class="grp">
+    <label title="${GROUP_TIPS[g] || ''}"><input type="checkbox" id="g-${g}"${DEFAULT_ON.has(g) ? ' checked' : ''}><span>${GROUP_LABELS[g]}</span></label>
+    <select id="b-${g}"><option>normal</option><option>multiply</option><option>darken</option><option>overlay</option><option>soft-light</option><option>screen</option><option>luminosity</option><option>color-burn</option></select>
+    <input type="range" id="o-${g}" min="0" max="1.6" step="0.02" value="1" title="${GROUP_LABELS[g]} opacity">
+  </div>`).join('');
+
+function syncGroup(g) {
+  const on = $('g-' + g).checked;
+  GROUPS[g].forEach(l => map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none'));
+  clog(`layers: ${g} → ${on ? 'visible' : 'hidden'}`);
+}
+
+// ---------- per-layer base paint capture (group sliders multiply against these) ----------
+const OPACITY_PROP = { raster: 'raster-opacity', fill: 'fill-opacity', line: 'line-opacity',
+                       circle: 'circle-opacity', symbol: 'text-opacity', hillshade: 'hillshade-exaggeration' };
+const RASTER_FX = ['raster-contrast', 'raster-brightness-min', 'raster-brightness-max', 'raster-saturation'];
+const FX_DEFAULT = { 'raster-contrast': 0, 'raster-brightness-min': 0, 'raster-brightness-max': 1, 'raster-saturation': 0 };
+// no true blend modes in GL — these emulate the feel on raster layers
+const BLEND_DELTA = {
+  normal:       {},
+  multiply:     { 'raster-contrast': 0.25, 'raster-brightness-max': -0.35 },
+  darken:       { 'raster-brightness-max': -0.45, 'raster-contrast': 0.1 },
+  overlay:      { 'raster-contrast': 0.35 },
+  'soft-light': { 'raster-contrast': 0.18, 'raster-brightness-max': -0.12 },
+  screen:       { 'raster-brightness-min': 0.3, 'raster-contrast': -0.1 },
+  luminosity:   { 'raster-saturation': -1 },
+  'color-burn': { 'raster-contrast': 0.45, 'raster-brightness-max': -0.25, 'raster-saturation': 0.2 }
+};
+// vector layers can't blend either — transform their own colors instead
+const COLOR_PROPS = { fill: ['fill-color'], line: ['line-color'],
+  circle: ['circle-color', 'circle-stroke-color'], symbol: ['text-color'],
+  hillshade: ['hillshade-shadow-color', 'hillshade-highlight-color', 'hillshade-accent-color'] };
+const COLOR_XFORM = {
+  normal:   c => c,
+  multiply: ([r, g, b, a]) => [r * 0.55, g * 0.55, b * 0.55, a],
+  darken:   ([r, g, b, a]) => [r * 0.7, g * 0.7, b * 0.7, a],
+  overlay:  ([r, g, b, a]) => [(r - 128) * 1.5 + 128, (g - 128) * 1.5 + 128, (b - 128) * 1.5 + 128, a],
+  'soft-light': ([r, g, b, a]) => [255 * Math.pow(r / 255, 1.3), 255 * Math.pow(g / 255, 1.3), 255 * Math.pow(b / 255, 1.3), a],
+  screen:   ([r, g, b, a]) => [255 - (255 - r) * 0.55, 255 - (255 - g) * 0.55, 255 - (255 - b) * 0.55, a],
+  luminosity: ([r, g, b, a]) => { const l = 0.299 * r + 0.587 * g + 0.114 * b; return [l, l, l, a]; },
+  'color-burn': ([r, g, b, a]) => [255 * Math.pow(r / 255, 2), 255 * Math.pow(g / 255, 2), 255 * Math.pow(b / 255, 2), a]
+};
+function parseColor(c) {
+  if (typeof c !== 'string') return null;
+  if (c[0] === '#' && c.length === 7)
+    return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16), 1];
+  if (c[0] === '#' && c.length === 4)
+    return [parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16), parseInt(c[3] + c[3], 16), 1];
+  const m = c.match(/rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:[,/ ]+([\d.]+))?\)/);
+  return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+}
+const BASE = {};
+function captureBases() {
+  Object.values(GROUPS).flat().forEach(id => {
+    const t = map.getLayer(id).type, opProp = OPACITY_PROP[t];
+    const raw = map.getPaintProperty(id, opProp);
+    const b = { type: t, opProp, op: (typeof raw === 'number') ? raw : (t === 'hillshade' ? 0.5 : 1) };
+    if (t === 'raster') RASTER_FX.forEach(p => {
+      const v = map.getPaintProperty(id, p);
+      b[p] = (typeof v === 'number') ? v : FX_DEFAULT[p];
+    });
+    b.colors = {};
+    (COLOR_PROPS[t] || []).forEach(p => {
+      const parsed = parseColor(map.getPaintProperty(id, p));
+      if (parsed) b.colors[p] = parsed;
+    });
+    BASE[id] = b;
+  });
+  clog('bases captured for ' + Object.keys(BASE).length + ' layers');
+}
+function applyGroupFx(g) {
+  const mult = +$('o-' + g).value;
+  const blend = $('b-' + g).value;
+  GROUPS[g].forEach(id => {
+    const b = BASE[id]; if (!b) return;
+    map.setPaintProperty(id, b.opProp, Math.max(0, Math.min(1, b.op * mult)));
+    if (b.type === 'raster') {
+      const d = BLEND_DELTA[blend];
+      RASTER_FX.forEach(p => {
+        const lo = (p === 'raster-contrast' || p === 'raster-saturation') ? -1 : 0;
+        map.setPaintProperty(id, p, Math.max(lo, Math.min(1, b[p] + (d[p] || 0))));
+      });
+    } else {
+      Object.entries(b.colors).forEach(([p, base]) => {
+        const [r, gc, bc, a] = COLOR_XFORM[blend](base);
+        const cl = v => Math.max(0, Math.min(255, Math.round(v)));
+        map.setPaintProperty(id, p, `rgba(${cl(r)},${cl(gc)},${cl(bc)},${a})`);
+      });
+    }
+  });
+}
+function resetGroupCtls() {
+  Object.keys(GROUPS).forEach(g => { $('o-' + g).value = 1; $('b-' + g).value = 'normal'; });
+}
+// preset-default blend/opacity per group: fx: { group: [blend, opacity] } — applied after captureBases
+function applyPresetFx(p) {
+  Object.entries(p.fx || {}).forEach(([g, [blend, op]]) => {
+    $('b-' + g).value = blend; $('o-' + g).value = op; applyGroupFx(g);
+  });
+}
+
+// ---------- slider binding: rAF-coalesced so rapid input events can't pile up ----------
+function bind(id, fn, badge) {
+  const el = $(id);
+  let pending = null, raf = 0;
+  el.addEventListener('input', e => {
+    pending = +e.target.value;
+    if (badge) $(badge).textContent = pending;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0; fn(pending);
+      clog(`ui: ${id} → ${pending}`);
+    });
+  });
+}
+function patchSky(patch) { map.setSky(Object.assign({}, map.getSky(), patch)); }
+function hexHue(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return 0;
+  let h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return h * 60;
+}
+function hexSat(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx === mn) return 0;
+  const l = (mx + mn) / 2;
+  return (mx - mn) / (1 - Math.abs(2 * l - 1));
+}
+function bindColor(id, fn) {
+  $(id).addEventListener('input', e => { fn(e.target.value); clog(`ui: ${id} → ${e.target.value}`); });
+}
+bindColor('c-fog', v => patchSky({ 'fog-color': v }));
+bindColor('c-hor', v => patchSky({ 'horizon-color': v }));
+bindColor('c-sky', v => patchSky({ 'sky-color': v }));
+bindColor('c-tint', v => {
+  map.setPaintProperty('tint-fill', 'fill-color', v);
+  if (BASE['tint-fill']) BASE['tint-fill'].colors['fill-color'] = parseColor(v);
+  // rotate satellite hues toward the picked hue (imagery is green-dominant ~120°)
+  map.setPaintProperty('sat-tint', 'raster-hue-rotate', Math.round(((hexHue(v) - 120) % 360 + 360) % 360));
+});
+function syncPickers(sky) {
+  if (typeof sky['fog-color'] === 'string') $('c-fog').value = sky['fog-color'];
+  if (typeof sky['horizon-color'] === 'string') $('c-hor').value = sky['horizon-color'];
+  if (typeof sky['sky-color'] === 'string') $('c-sky').value = sky['sky-color'];
+}
+bind('fgb',  v => patchSky({ 'fog-ground-blend': v }), 'v-fgb');
+bind('hfb',  v => patchSky({ 'horizon-fog-blend': v }), 'v-hfb');
+bind('exag', v => {
+  map.setTerrain({ source: 'dem', exaggeration: v });
+  if (window.cloudsApi && cloudsApi.setTerrain) cloudsApi.setTerrain(undefined, v);
+}, 'v-exag');
+// unclamped center = no recalculateZoomAndCenter snap on drag release (see README)
+function applyNoSnap() {
+  map.setCenterClampedToGround(!$('no-snap').checked);
+  clog('camera: center ' + ($('no-snap').checked ? 'UNclamped from ground (no release snap)' : 'clamped to ground (stock)'));
+}
+$('no-snap').addEventListener('change', applyNoSnap);
+applyNoSnap();
+// ---- ONE LIGHT for terrain + clouds ----
+let altMode = null;  // paint | layout | none — resolved on first call
+function applyLight() {
+  const az = +$('laz').value, el = +$('lel').value, hsBase = +$('hs').value;
+  const t = el / 90, sinEl = Math.sin(el * Math.PI / 180);
+  const bri = +$('lbr').value;  // 0..2, 1 = neutral: >1 lifts dim+shadows+highlights, <1 deepens
+  ['hills', 'hills-accent'].forEach(l => {
+    map.setPaintProperty(l, 'hillshade-illumination-direction', az);
+    if (altMode !== 'none') {
+      try { map.setPaintProperty(l, 'hillshade-illumination-altitude', el); altMode = 'paint'; }
+      catch (e1) {
+        try { map.setLayoutProperty(l, 'hillshade-illumination-altitude', el); altMode = 'layout'; }
+        catch (e2) { if (altMode === null) { altMode = 'none'; clog('light: no hillshade-illumination-altitude in this maplibre', 'warn'); } }
+      }
+    }
+  });
+  // low sun → deeper shadows (scales the manual slider), stronger relief, warmer dimmer highlights
+  // matte: igor hillshade (diffuse) + gutted highlights — the warm highlight sheen reads plasticky
+  const matte = $('matte').checked;
+  ['hills', 'hills-accent'].forEach(l => {
+    try { map.setPaintProperty(l, 'hillshade-method', matte ? 'igor' : 'standard'); } catch (e) {}
+  });
+  const a = Math.max(0, Math.min(1, hsBase * (1.25 - 0.7 * t) * (2 - bri) * (matte ? 0.85 : 1)));
+  map.setPaintProperty('hills', 'hillshade-shadow-color', `rgba(0,0,0,${a.toFixed(3)})`);
+  map.setPaintProperty('hills', 'hillshade-exaggeration', +(0.3 + 0.45 * (1 - t)).toFixed(3));
+  const hg = Math.round(200 + 46 * t), hb = Math.round(120 + 110 * t);
+  const ha = Math.min(1, (0.12 + 0.25 * t) * bri * (matte ? 0.25 : 1)).toFixed(3);
+  map.setPaintProperty('hills', 'hillshade-highlight-color', `rgba(255,${hg},${hb},${ha})`);
+  // global scene dim: night falls on satellite/textures/vectors too (labels stay lit).
+  // bri>2 repurposes the layer as a white lift so brightening keeps going past "no dim".
+  if (bri <= 2) {
+    map.setPaintProperty('sun-dim', 'fill-color', '#000308');
+    map.setPaintProperty('sun-dim', 'fill-opacity',
+      +Math.max(0, Math.min(1, Math.pow(1 - sinEl, 1.5) * 0.4 * (2 - bri))).toFixed(3));
+  } else {
+    map.setPaintProperty('sun-dim', 'fill-color', '#ffffff');
+    map.setPaintProperty('sun-dim', 'fill-opacity', +Math.min(1, (bri - 2) * 0.13).toFixed(3));
+  }
+  // clouds have their own light (cl-saz/cl-sel/cl-bri/cl-sat) — terrain light no longer touches them
+  queueCloudMood();
+}
+// ---- clouds ↔ scene coupling ----
+// Below ~z9 cloud shape detail (100s of m) goes sub-pixel from an 80km+ camera and the
+// raymarch dither reads as static pasted over the map → fade the overlay out z10.5→8.7.
+// Tone: manual brightness/saturation sliders (cloud light block), CSS filter on the canvas.
+function applyCloudMood() {
+  applyCloudMood._q = false;
+  const cv = document.getElementById('clouds-canvas');
+  if (!cv) return;
+  const z = map.getZoom();
+  const f = Math.min(1, Math.max(0, (z - 8.7) / (10.5 - 8.7)));
+  const op = f * f * (3 - 2 * f);
+  const bright = (+$('cl-bri').value).toFixed(2), sat = (+$('cl-sat').value).toFixed(2);
+  cv.style.opacity = op.toFixed(3);
+  let filter = (bright === '1.00' && sat === '1.00') ? '' : `brightness(${bright}) saturate(${sat})`;
+  // tint: colorize via sepia→hue-rotate (sepia's own hue ≈38°); white = no tint
+  const tint = $('cl-tint').value.toLowerCase();
+  if (tint !== '#ffffff') {
+    const ts = hexSat(tint);
+    filter += ` sepia(${ts.toFixed(2)}) hue-rotate(${Math.round(hexHue(tint) - 38)}deg) saturate(${(1 + ts).toFixed(2)})`;
+  }
+  cv.style.filter = filter.trim() || 'none';
+  if (window.cloudsApi) {
+    const should = $('cl-on').checked && op > 0;   // stop rendering entirely while faded out
+    if (cloudsApi.enabled !== should) cloudsApi.enabled = should;
+  }
+  const st = op === 0 ? 'faded out (sub-pixel zoom)' : op < 1 ? 'fading' : 'full';
+  if (st !== applyCloudMood._st) {
+    applyCloudMood._st = st;
+    clog(`clouds: ${st} — z=${z.toFixed(2)} opacity=${op.toFixed(2)} brightness=${bright}`);
+  }
+}
+function queueCloudMood() {
+  if (!applyCloudMood._q) { applyCloudMood._q = true; requestAnimationFrame(applyCloudMood); }
+}
+map.on('move', queueCloudMood);
+bind('laz', applyLight, 'v-laz');
+bind('lel', applyLight, 'v-lel');
+bind('lbr', applyLight, 'v-lbr');
+$('matte').addEventListener('change', applyLight);
+bind('hs',  applyLight, 'v-hs');
+Object.keys(GROUPS).forEach(g => {
+  $('g-' + g).addEventListener('change', () => syncGroup(g));
+  bind('o-' + g, () => applyGroupFx(g));
+  $('b-' + g).addEventListener('change', () => {
+    applyGroupFx(g); clog(`blend: ${g} → ${$('b-' + g).value}`);
+  });
+});
+
+map.on('load', () => {
+  const p = PRESETS.sixrivers;
+  map.setSky(p.sky);
+  syncPickers(p.sky);
+  map.setTerrain({ source: 'dem', exaggeration: p.exag });
+  map.setPaintProperty('bg', 'background-color', p.bg);
+  map.getSource('mask').setData(maskGeojson(p.maskCenter, p.maskR));
+  Object.entries(p.paints).forEach(([layer, props]) =>
+    Object.entries(props).forEach(([k, v]) => map.setPaintProperty(layer, k, v)));
+  Object.entries(p.groups).forEach(([g, on]) => { $('g-' + g).checked = !!on; });
+  Object.keys(GROUPS).forEach(syncGroup);
+  captureBases();
+  applyPresetFx(p);
+  $('exag').value = p.exag; $('v-exag').textContent = p.exag;
+  clog('init: six rivers preset applied');
+
+  // site defaults = maplab-values.json in the top dir (re-export to update them).
+  // camera from the file only when the URL has no #hash (hash = shared view, wins)
+  fetch('maplab-values.json')
+    .then(r => r.ok ? r.json() : null)
+    .then(state => { if (state) applyValuesState(state, 'maplab-values.json (site defaults)', !HAD_HASH); })
+    .catch(() => clog('defaults: maplab-values.json missing — using built-ins', 'warn'));
+
+  // ---- volumetric clouds overlay (@takram/three-clouds) ----
+  if (window.CloudsOverlay) {
+    clog('clouds: creating overlay (stbn + procedural textures)…');
+    CloudsOverlay.create(map, { stbnUrl: 'vendor/stbn.bin' }).then(api => {
+      window.cloudsApi = api;
+      api.params.resScale.set(0.75);
+      const P = api.params;
+      const wire = (id, param) => bind(id, v => P[param].set(v), 'v-' + id);
+      wire('cl-cov', 'coverage'); wire('cl-alt', 'altitude'); wire('cl-hgt', 'height');
+      wire('cl-den', 'density'); wire('cl-wsp', 'windSpeed');
+      bind('cl-cir', v => P.highClouds.set($('cl-cir-on').checked ? v : 0), 'v-cl-cir');
+      $('cl-cir-on').addEventListener('change', e => {
+        P.highClouds.set(e.target.checked ? +$('cl-cir').value : 0);
+        clog('clouds: high cirrus ' + (e.target.checked ? 'on' : 'off'));
+      });
+      wire('cl-wdr', 'windDir'); wire('cl-res', 'resScale'); wire('cl-dst', 'viewDist');
+      wire('cl-saz', 'sunAz'); wire('cl-sel', 'sunEl');
+      bind('cl-bri', queueCloudMood, 'v-cl-bri'); bind('cl-sat', queueCloudMood, 'v-cl-sat');
+      bindColor('cl-tint', queueCloudMood);
+      $('cl-on').addEventListener('change', e => { applyCloudMood._st = null; queueCloudMood(); clog('clouds: ' + (e.target.checked ? 'on' : 'off')); });
+      $('cl-q').addEventListener('change', e => { api.setQuality(e.target.value); clog('clouds: quality ' + e.target.value); });
+      // init every param from its slider default (single source of truth = the HTML values)
+      [['cl-cov', 'coverage'], ['cl-alt', 'altitude'], ['cl-hgt', 'height'], ['cl-den', 'density'],
+       ['cl-cir', 'highClouds'], ['cl-wsp', 'windSpeed'], ['cl-wdr', 'windDir'], ['cl-res', 'resScale'],
+       ['cl-dst', 'viewDist'], ['cl-saz', 'sunAz'], ['cl-sel', 'sunEl']
+      ].forEach(([id, k]) => P[k].set(+$(id).value));
+      if (!$('cl-cir-on').checked) P.highClouds.set(0);
+      api.setQuality($('cl-q').value);
+      api.setTerrain('sixrivers', +$('exag').value).then(() => clog('clouds: DEM occluder loaded (sixrivers)'));
+      applyLight();
+      clog('clouds: overlay running');
+    }).catch(err => clog('clouds: FAILED — ' + err.message, 'err'));
+  } else {
+    clog('clouds: bundle missing', 'err');
+  }
+});
+
+// ---------- presets: the three jonniwalker styles ----------
+const PRESETS = {
+  // 1. Taranaki: black-fog spotlight, red tint dup, barely any vectors
+  taranaki: {
+    cam: { center: [174.0870, -39.2977], zoom: 12.4, pitch: 83, bearing: 57 },
+    sky: { 'sky-color': '#000000', 'horizon-color': '#050505', 'fog-color': '#010101',
+           'sky-horizon-blend': 1.0, 'horizon-fog-blend': 0.9, 'fog-ground-blend': 0.85,
+           'atmosphere-blend': 0 },
+    exag: 1.5, bg: '#010101', maskCenter: [174.0870, -39.2977], maskR: 16,
+    groups: { sat: 1, texture: 1, sixrivers: 0, contours: 0, tint: 1, hills2: 0, water: 0, waterways: 1, landuse: 0, roads: 0, boundaries: 0, parks: 0, labels: 1, mask: 0 },
+    paints: {
+      'waterway': { 'line-color': '#2e4a5a' }, 'stream': { 'line-color': '#2e4a5a' },
+      'sat-tint': { 'raster-hue-rotate': 250, 'raster-opacity': 0.3 },
+      'mask-dark': { 'fill-color': '#010101' }, 'mask-feather': { 'fill-color': '#010101' },
+      'peak-label': { 'text-color': '#ffffff' }
+    }
+  },
+  // 2. Castle Valley: earth tones, purple roads/urban, olive agri, dashed state lines
+  castle: {
+    cam: { center: [-109.2833, 38.5654], zoom: 10.9, pitch: 52, bearing: 58 },
+    sky: { 'sky-color': '#1a1a1a', 'horizon-color': '#2b2b2b', 'fog-color': '#2b2b2b',
+           'sky-horizon-blend': 0.9, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6,
+           'atmosphere-blend': 0.3 },
+    exag: 1.4, bg: '#ffffff', maskCenter: [-109.2833, 38.5654], maskR: 28,
+    groups: { sat: 1, texture: 1, sixrivers: 0, contours: 1, tint: 0, hills2: 0, water: 1, waterways: 1, landuse: 1, roads: 1, boundaries: 1, parks: 1, labels: 1, mask: 1 },
+    paints: {
+      'water': { 'fill-color': '#1b3b2a', 'fill-opacity': 1 },
+      'water-outline': { 'line-color': 'rgba(255,255,255,0)' },
+      'water-glow': { 'fill-opacity': 0 },
+      'waterway': { 'line-color': '#324e34' }, 'stream': { 'line-color': '#59400d' },
+      'landcover-agri': { 'fill-color': '#5f683c', 'fill-opacity': 0.46 },
+      'landuse-resi': { 'fill-color': '#a47bad', 'fill-opacity': 0.3 },
+      'road': { 'line-color': '#ffffff' },
+      'road-shadow': { 'line-color': '#6b4a8a', 'line-opacity': 0.4 },
+      'mask-dark': { 'fill-color': '#2b2b2b' }, 'mask-feather': { 'fill-color': '#2b2b2b' },
+      'peak-label': { 'text-color': '#f4ecc2' }
+    }
+  },
+  // 3. Baker: blue-gray water w/ white outline+glow, tan agri, black road shadows, glacier tint
+  baker: {
+    cam: { center: [-121.76138, 48.59319], zoom: 12.5, pitch: 90, bearing: 58 },
+    sky: { 'sky-color': '#0b0b0b', 'horizon-color': '#171717', 'fog-color': '#171717',
+           'sky-horizon-blend': 1.0, 'horizon-fog-blend': 0.8, 'fog-ground-blend': 0.7,
+           'atmosphere-blend': 0 },
+    exag: 1.2, bg: '#171717', maskCenter: [-121.76138, 48.59319], maskR: 20,
+    featured: { type: 'FeatureCollection', features: [{ type: 'Feature',
+      properties: { text: 'Mount Baker, also known as Koma Kulshan or simply Kulshan, is a 10,781 ft (3,286 m) active glacier-covered andesitic stratovolcano in the Cascade Volcanic Arc.' },
+      geometry: { type: 'Point', coordinates: [-121.8144, 48.7768] } }] },
+    groups: { sat: 0, texture: 1, sixrivers: 0, contours: 1, tint: 0, hills2: 1, water: 1, waterways: 1, landuse: 1, roads: 1, boundaries: 0, parks: 0, labels: 1, mask: 1 },
+    paints: {
+      'water': { 'fill-color': '#0f516b', 'fill-opacity': 0.72 },
+      'water-outline': { 'line-color': 'rgba(255,255,255,0.25)' },
+      'water-glow': { 'fill-opacity': 0.18 },
+      'waterway': { 'line-color': '#437489' }, 'stream': { 'line-color': '#437489' },
+      'landcover-agri': { 'fill-color': '#c4b58c', 'fill-opacity': 0.94 },
+      'landuse-resi': { 'fill-color': '#d1c7b8', 'fill-opacity': 0.22 },
+      'road': { 'line-color': '#e8e7e3' },
+      'road-shadow': { 'line-color': '#000000', 'line-opacity': 0.26 },
+      'mask-dark': { 'fill-color': '#171717' }, 'mask-feather': { 'fill-color': '#171717' },
+      'peak-label': { 'text-color': '#ffffff' }
+    }
+  }
+,
+  // 4. Six Rivers NF / Preston Peak: 10m 3DEP + NLCD, deep-forest dark look
+  sixrivers: {
+    cam: { center: [-123.6119, 41.8352], zoom: 12.2, pitch: 74, bearing: 25 },
+    sky: { 'sky-color': '#000000', 'horizon-color': '#030503', 'fog-color': '#020402',
+           'sky-horizon-blend': 1.0, 'horizon-fog-blend': 0.88, 'fog-ground-blend': 0.8,
+           'atmosphere-blend': 0 },
+    exag: 0.9, bg: '#020402', maskCenter: [-123.6119, 41.8352], maskR: 16,
+    groups: { sat: 1, texture: 0, sixrivers: 1, contours: 1, tint: 1, hills2: 0, water: 1,
+              waterways: 1, landuse: 1, roads: 1, boundaries: 0, parks: 0, labels: 1, mask: 1 },
+    fx: { sixrivers: ['screen', 0.22], contours: ['multiply', 1], tint: ['multiply', 0.8],
+          texture: ['normal', 1.26], labels: ['normal', 0.5] },
+    paints: {
+      'sat-dark': { 'raster-opacity': 0.35 },
+      'landcover-wood': { 'fill-opacity': 0.25 },
+      'water': { 'fill-color': '#12332e', 'fill-opacity': 0.85 },
+      'water-outline': { 'line-color': 'rgba(255,255,255,0.12)' },
+      'water-glow': { 'fill-opacity': 0 },
+      'waterway': { 'line-color': '#3f6d5e' }, 'stream': { 'line-color': '#59400d' },
+      'road': { 'line-color': '#d9d6cd' },
+      'road-shadow': { 'line-color': '#1c3324', 'line-opacity': 0.5 },
+      'mask-dark': { 'fill-color': '#020402' }, 'mask-feather': { 'fill-color': '#020402' },
+      'peak-label': { 'text-color': '#eaf5d8' }
+    }
+  }
+};
+// preset buttons switch LOCATION only — camera, mask, featured pins, cloud occluder region.
+// All styling (sky, paints, groups, blends, sliders) stays exactly as-is, so loaded/hand-tuned
+// values survive. The full preset looks still exist in PRESETS (applied once at startup).
+document.querySelectorAll('#presets button[data-p]').forEach(b =>
+  b.addEventListener('click', () => {
+    const p = PRESETS[b.dataset.p];
+    clog(`preset: ${b.dataset.p} — location only, styles untouched`);
+    map.getSource('mask').setData(maskGeojson(p.maskCenter, p.maskR));
+    map.getSource('featured').setData(p.featured || { type: 'FeatureCollection', features: [] });
+    if (window.cloudsApi) cloudsApi.setTerrain(b.dataset.p, +$('exag').value).then(() => clog('clouds: DEM occluder → ' + b.dataset.p));
+    map.flyTo(Object.assign({ duration: 4000 }, p.cam));
+  }));
+
+// ---------- export / load all UI values (+ camera) as json ----------
+$('export-vals').addEventListener('click', () => {
+  const vals = {};
+  document.querySelectorAll('#panel input[id], #panel select[id]').forEach(el => {
+    if (el.type === 'file') return;
+    vals[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  const state = { vals, cam: { center: map.getCenter().toArray(), zoom: map.getZoom(),
+                               pitch: map.getPitch(), bearing: map.getBearing() } };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }));
+  a.download = 'maplab-values.json';
+  a.click(); URL.revokeObjectURL(a.href);
+  clog(`export: ${Object.keys(vals).length} controls + camera → maplab-values.json`);
+});
+function applyValuesState(state, src, useCam) {
+  Object.entries(state.vals || {}).forEach(([id, v]) => {
+    const el = $(id); if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    // fire the control's own handler so everything re-applies (badges, layers, clouds, fx)
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input'));
+  });
+  if (useCam && state.cam) map.jumpTo(state.cam);
+  clog(`load: ${Object.keys(state.vals || {}).length} controls applied from ${src}`);
+}
+$('load-vals-btn').addEventListener('click', () => $('load-vals').click());
+$('load-vals').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => applyValuesState(JSON.parse(t), f.name, true))
+    .catch(err => clog('load: FAILED — ' + err.message, 'err'));
+  e.target.value = '';
+});
+</script>
+</body>
+</html>
