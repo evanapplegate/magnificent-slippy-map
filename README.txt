@@ -204,7 +204,15 @@ each control and dispatching its input/change event (all handlers refire).
 PRESET BUTTONS = LOCATION ONLY (2026-08): fly cam + move mask + featured
 pins + swap cloud occluder region. NO style reset — sky/paints/groups/fx/
 sliders (incl. loaded values) untouched. Full looks still in PRESETS{},
-applied once at startup (sixrivers).
+applied once at startup (sixrivers). Castle Valley button removed.
+SITE DEFAULTS: maplab-values.json in top dir is fetched at map load and
+applied over the built-ins (re-export via the button + overwrite the file
+to change defaults). Camera from the file applies only when the URL has
+no #hash at page open (HAD_HASH const — maplibre hash:true writes one on
+first render, so check happens pre-Map()).
+DEPLOY: github.com/evanapplegate/magnificent-slippy-map (public), GH
+Pages from main branch root → evanapplegate.github.io/magnificent-slippy-map
+git ignores the screen-rec mp4. Tiles are in the repo (355MB, 20k files).
 Occluder .bin only covers the preset region; outside it clouds float over
 peaks — moot at default 2800m altitude + the zoom fade.
 
